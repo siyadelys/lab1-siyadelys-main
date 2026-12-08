@@ -1,75 +1,92 @@
 package ua.autoservice;
 
-import ua.autoservice.model.CarOwner;
-import ua.autoservice.model.Mechanic;
-import ua.autoservice.model.ServiceOrder;
-import ua.autoservice.model.Vehicle;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import ua.autoservice.exception.DuplicateIdentityException;
+import ua.autoservice.model.*;
+import ua.autoservice.repository.GenericRepository;
+import ua.autoservice.repository.MechanicCsvReader;
 import ua.autoservice.util.AutoserviceUtils;
-import ua.common.BaseEntity;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.List;
 
 public class Main {
+    private static final Logger logger = LoggerFactory.getLogger(Main.class);
+
     public static void main(String[] args) {
-        CarOwner owner = new CarOwner(" +380501112233 ", "  Олена Петренко  ");
-        Mechanic mechanic = new Mechanic("M-007", "Іван Коваль", "repair");
-
-        // Factory-method objects: Vehicle and ServiceOrder have private constructors.
-        Vehicle vehicle = Vehicle.of("VIN-ABC-123", "Toyota Corolla", 2018, owner);
-        ServiceOrder order = ServiceOrder.of(vehicle, mechanic,
-                LocalDate.now().minusDays(5), LocalDate.now().minusDays(2),
-                4500.0, "completed");
-
-        System.out.println("=== Створення об'єктів ===");
-        System.out.println(owner);
-        System.out.println(mechanic);
-        System.out.println(vehicle);
-        System.out.println(order);
-
-        System.out.println("\n=== Нормалізація ===");
-        System.out.println("specialization: " + mechanic.getSpecialization());
-        System.out.println("name after trim: '" + owner.getName() + "'");
-
-        System.out.println("\n=== Обчислення ===");
-        System.out.println("workDays = " + AutoserviceUtils.workDays(order));
-        System.out.println("vehicleAgeYears = " + AutoserviceUtils.vehicleAgeYears(vehicle));
-
-        System.out.println("\n=== == та equals ===");
-        CarOwner ownerCopy = new CarOwner(" +380501112233 ", "Інша назва");
-        System.out.println("owner == ownerCopy: " + (owner == ownerCopy));
-        System.out.println("owner.equals(ownerCopy): " + owner.equals(ownerCopy));
-
-        System.out.println("\n=== Валідація: очікувані винятки ===");
-        try {
-            new Mechanic("M-008", "Петро", "pilot");
-        } catch (IllegalArgumentException ex) {
-            System.out.println("Невірна specialization: " + ex.getMessage());
+        if (args.length > 0 && "benchmark".equalsIgnoreCase(args[0])) {
+            ua.autoservice.repository.SearchBenchmark.main(new String[0]);
+            return;
         }
+        System.out.println("=== Репозиторії трьох типів ===");
+
+        GenericRepository<Mechanic> mechanics =
+                new GenericRepository<>(Mechanic.class, Mechanic::badgeNumber);
+        GenericRepository<Vehicle> vehicles =
+                new GenericRepository<>(Vehicle.class, Vehicle::vinCode);
+        GenericRepository<ServiceOrder> orders =
+                new GenericRepository<>(ServiceOrder.class,
+                        order -> order.getVehicle().vinCode() + "-" + order.getStartDate());
+
+        CarOwner owner = new CarOwner("+380000000001", "Олена Коваль");
+        Vehicle vehicle = Vehicle.of("VIN-DEMO-001", "Toyota Corolla", 2021, owner);
+        Mechanic mechanic = new Mechanic("M-DEMO-01", "Іван Петренко", Specialization.REPAIR);
+        ServiceOrder order = ServiceOrder.of(vehicle, mechanic, LocalDate.now().minusDays(2),
+                null, 2500.0, OrderStatus.IN_PROGRESS);
+
+        vehicles.add(vehicle);
+        mechanics.add(mechanic);
+        orders.add(order);
+
+        System.out.println("Пошук механіка: " + mechanics.findByIdentity("M-DEMO-01").orElse(null));
+        System.out.println("Відсутній механік: " + mechanics.findByIdentity("M-UNKNOWN"));
+        System.out.println("Пошук автомобіля: " + vehicles.findByIdentity("VIN-DEMO-001").orElse(null));
+        System.out.println("Пошук замовлення: " + orders.findByIdentity(
+                "VIN-DEMO-001-" + order.getStartDate()).orElse(null));
+
+        System.out.println("\n=== Завантаження механіків із CSV ===");
+        Path csvPath = Path.of("src/main/resources/data/mechanics.csv");
         try {
-            order.setEstimatedCost(-10);
-        } catch (IllegalArgumentException ex) {
-            System.out.println("Невірна estimatedCost: " + ex.getMessage());
+            List<Mechanic> fromCsv = MechanicCsvReader.read(csvPath);
+            GenericRepository<Mechanic> csvRepository =
+                    new GenericRepository<>(Mechanic.class, Mechanic::badgeNumber);
+            for (Mechanic item : fromCsv) {
+                try {
+                    csvRepository.add(item);
+                } catch (DuplicateIdentityException ex) {
+                    System.out.println("Дублікат із CSV пропущено: " + ex.getMessage());
+                }
+            }
+            System.out.println("У репозиторії після CSV: " + csvRepository.size());
+            System.out.println("Усі механіки: " + csvRepository.findAll());
+
+            Mechanic duplicate = fromCsv.get(0);
+            try {
+                csvRepository.add(duplicate);
+            } catch (DuplicateIdentityException ex) {
+                System.out.println("add: дублікат відхилено — " + ex.getMessage());
+            }
+            System.out.println("addIfAbsent для дубліката: " + csvRepository.addIfAbsent(duplicate));
+            System.out.println("Кількість після спроб дублювання: " + csvRepository.size());
+            System.out.println("Видалення наявного M-007: " + csvRepository.removeByIdentity("M-007"));
+            System.out.println("Видалення відсутнього M-999: " + csvRepository.removeByIdentity("M-999"));
+        } catch (IOException ex) {
+            logger.error("Unable to read mechanics CSV", ex);
+            System.out.println("Не вдалося прочитати CSV: " + ex.getMessage());
         }
+
+        System.out.println("\n=== Перевірка некоректної identity ===");
         try {
-            order.setCompletionDate(order.getStartDate().minusDays(1));
+            mechanics.findByIdentity(" ");
         } catch (IllegalArgumentException ex) {
-            System.out.println("Невірна completionDate: " + ex.getMessage());
+            System.out.println("Некоректний запит відхилено: " + ex.getMessage());
         }
 
-        System.out.println("\n=== protected та package-private ===");
-        AccessProbe probe = new AccessProbe();
-        System.out.println("protected createdAt через підклас: " + probe.readCreatedAt());
-        System.out.println(PackagePrivateDemo.describe());
-
-        System.out.println("\n=== Сеттеры ===");
-        order.setStatus(" waiting_for_parts ");
-        order.setEstimatedCost(5200);
-        System.out.println(order);
-    }
-
-    /** Subclass demonstrates legal access to protected BaseEntity.createdAt. */
-    private static class AccessProbe extends BaseEntity {
-        private AccessProbe() { super(); }
-        private java.time.LocalDateTime readCreatedAt() { return createdAt; }
+        System.out.println("\n=== Обчислення з попередніх лабораторних ===");
+        System.out.println("Вік автомобіля: " + AutoserviceUtils.vehicleAgeYears(vehicle));
+        System.out.println("Програму завершено.");
     }
 }

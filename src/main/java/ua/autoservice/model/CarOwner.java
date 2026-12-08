@@ -1,32 +1,15 @@
 package ua.autoservice.model;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import ua.autoservice.util.AutoserviceUtils;
-import ua.common.BaseEntity;
 
-import java.util.Objects;
+public record CarOwner(String phone, String name) {
+    private static final Logger logger = LoggerFactory.getLogger(CarOwner.class);
 
-public class CarOwner extends BaseEntity {
-    private final String phone;
-    private final String name;
-
-    public CarOwner(String phone, String name) {
-        super();
-        this.phone = AutoserviceUtils.requireNonBlank(phone, "phone");
-        this.name = AutoserviceUtils.requireNonBlank(name, "name");
+    public CarOwner {
+        phone = AutoserviceUtils.requireNonBlank(phone, "phone");
+        name = AutoserviceUtils.requireNonBlank(name, "name");
+        logger.info("Створено об'єкт CarOwner: {}", name);
     }
-
-    public String getPhone() { return phone; }
-    public String getName() { return name; }
-
-    @Override public String toString() {
-        return "CarOwner{phone='" + phone + "', name='" + name + "'}";
-    }
-
-    @Override public boolean equals(Object obj) {
-        if (this == obj) return true;
-        if (!(obj instanceof CarOwner other)) return false;
-        return phone.equals(other.phone);
-    }
-
-    @Override public int hashCode() { return Objects.hash(phone); }
 }

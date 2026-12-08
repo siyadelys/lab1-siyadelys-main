@@ -1,0 +1,8 @@
+badgeNumber,fullName,specialization
+M-007,Іван Коваль,REPAIR
+M-008,Олена Марченко,DIAGNOSTICS
+M-009,Петро Бондар,MAINTENANCE
+M-010, ,PAINTING
+M-011,Марія Лисенко,UNKNOWN
+M-012,Андрій Шевчук,REPAIR,EXTRA
+M-007,Дублікат Івана Коваля,PAINTING
