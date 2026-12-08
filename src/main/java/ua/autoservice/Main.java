@@ -27,17 +27,20 @@ public class Main {
                 "VIN-ABC-123", "Toyota Corolla", 2018, owner);
 
         ServiceOrder order = ServiceOrder.of(
-                vehicle, mechanic,
+                vehicle,
+                mechanic,
                 LocalDate.now().minusDays(5),
                 LocalDate.now().minusDays(2),
-                4500.0, OrderStatus.COMPLETED);
+                4500.0,
+                OrderStatus.COMPLETED
+        );
 
-        System.out.println(owner);
+        // Record components
         System.out.println("Ім'я власника: " + owner.name());
         System.out.println("Телефон: " + owner.phone());
-        System.out.println(mechanic);
-        System.out.println(vehicle);
-        System.out.println(order);
+        System.out.println("VIN: " + vehicle.vinCode());
+        System.out.println("Модель: " + vehicle.makeModel());
+        System.out.println("Рік: " + vehicle.year());
 
         System.out.println("\n=== Перебір enum ===");
 
@@ -87,12 +90,33 @@ public class Main {
                     "Помилка валідації: " + ex.getMessage());
         }
 
+        System.out.println("\n=== Перевірка некоректної вартості ===");
+
+        try {
+            order.setEstimatedCost(-10);
+        } catch (IllegalArgumentException ex) {
+            System.out.println(
+                    "Помилка вартості: " + ex.getMessage());
+        }
+
+        System.out.println("\n=== Перевірка дати ===");
+
+        try {
+            order.setCompletionDate(
+                    order.getStartDate().minusDays(1));
+        } catch (IllegalArgumentException ex) {
+            System.out.println(
+                    "Помилка дати: " + ex.getMessage());
+        }
+
         System.out.println("\n=== Equals та hashCode ===");
 
         CarOwner ownerCopy = new CarOwner(
                 "+380501112233", "Олена Петренко");
 
-        System.out.println("Однакові об'єкти: " + owner.equals(ownerCopy));
+        System.out.println(
+                "Однакові об'єкти: " + owner.equals(ownerCopy));
+
         System.out.println(
                 "Однаковий hashCode: "
                         + (owner.hashCode() == ownerCopy.hashCode()));
@@ -103,6 +127,7 @@ public class Main {
         order.setEstimatedCost(5200.0);
 
         System.out.println(order);
+
         System.out.println(
                 "Доступна дія: "
                         + AutoserviceUtils.availableAction(order.getStatus()));
@@ -114,4 +139,4 @@ public class Main {
         System.out.println(vehicle.toString());
     }
 }
-
+```
