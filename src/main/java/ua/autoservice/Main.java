@@ -2,168 +2,113 @@ package ua.autoservice;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import ua.autoservice.exception.DuplicateIdentityException;
 import ua.autoservice.model.*;
-import ua.autoservice.repository.GenericRepository;
-import ua.autoservice.exception.InvalidDataException;
-import ua.autoservice.model.*;
-import ua.autoservice.repository.MechanicCsvReader;
-import ua.autoservice.util.AutoserviceUtils;
+import ua.autoservice.repository.MechanicRepository;
+import ua.autoservice.repository.SortOrder;
+import ua.autoservice.repository.VehicleRepository;
 
-import java.io.IOException;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.NoSuchFileException;
-import java.nio.file.Path;
-import java.time.LocalDate;
-import java.util.List;
+import java.util.Comparator;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 
 public class Main {
     private static final Logger logger = LoggerFactory.getLogger(Main.class);
 
     public static void main(String[] args) {
-        if (args.length > 0 && "benchmark".equalsIgnoreCase(args[0])) {
-            ua.autoservice.repository.SearchBenchmark.main(new String[0]);
-            return;
-        }
-        System.out.println("=== Репозиторії трьох типів ===");
+        MechanicRepository mechanics = new MechanicRepository();
+        VehicleRepository vehicles = new VehicleRepository();
 
-        GenericRepository<Mechanic> mechanics =
-                new GenericRepository<>(Mechanic.class, Mechanic::badgeNumber);
-        GenericRepository<Vehicle> vehicles =
-                new GenericRepository<>(Vehicle.class, Vehicle::vinCode);
-        GenericRepository<ServiceOrder> orders =
-                new GenericRepository<>(ServiceOrder.class,
-                        order -> order.getVehicle().vinCode() + "-" + order.getStartDate());
+        CarOwner owner1 = new CarOwner("+380000000001", "Олена Коваль");
+        CarOwner owner2 = new CarOwner("+380000000002", "Іван Петренко");
+        CarOwner owner3 = new CarOwner("+380000000003", "Марія Шевченко");
 
-        CarOwner owner = new CarOwner("+380000000001", "Олена Коваль");
-        Vehicle vehicle = Vehicle.of("VIN-DEMO-001", "Toyota Corolla", 2021, owner);
-        Mechanic mechanic = new Mechanic("M-DEMO-01", "Іван Петренко", Specialization.REPAIR);
-        ServiceOrder order = ServiceOrder.of(vehicle, mechanic, LocalDate.now().minusDays(2),
-                null, 2500.0, OrderStatus.IN_PROGRESS);
+        mechanics.addAll(java.util.List.of(
+                new Mechanic("M-003", "Іван Петренко", Specialization.REPAIR),
+                new Mechanic("M-001", "Олена Коваль", Specialization.DIAGNOSTICS),
+                new Mechanic("M-002", "Андрій Мельник", Specialization.REPAIR),
+                new Mechanic("M-004", "Марія Шевченко", Specialization.PAINTING)));
 
-        vehicles.add(vehicle);
-        mechanics.add(mechanic);
-        orders.add(order);
+        vehicles.addAll(java.util.List.of(
+                Vehicle.of("VIN-003", "Toyota Corolla", 2021, owner1),
+                Vehicle.of("VIN-001", "BMW X3", 2019, owner2),
+                Vehicle.of("VIN-002", "Toyota Camry", 2023, owner3),
+                Vehicle.of("VIN-004", "Toyota Corolla", 2024, owner2)));
 
-        System.out.println("Пошук механіка: " + mechanics.findByIdentity("M-DEMO-01").orElse(null));
-        System.out.println("Відсутній механік: " + mechanics.findByIdentity("M-UNKNOWN"));
-        System.out.println("Пошук автомобіля: " + vehicles.findByIdentity("VIN-DEMO-001").orElse(null));
-        System.out.println("Пошук замовлення: " + orders.findByIdentity(
-                "VIN-DEMO-001-" + order.getStartDate()).orElse(null));
+        System.out.println("=== Природний порядок ===");
+        System.out.println("Механіки: " + mechanics.findAllSorted(Comparator.naturalOrder()));
+        System.out.println("Автомобілі: " + vehicles.findAllSorted(Comparator.naturalOrder()));
 
-        System.out.println("\n=== Завантаження механіків із CSV ===");
-        Path csvPath = Path.of("src/main/resources/data/mechanics.csv");
+        System.out.println("\n=== Сортування за критеріями домену ===");
+        System.out.println("Механіки за ім'ям: " + mechanics.sortByName());
+        System.out.println("Механіки: спеціалізація та ім'я у зворотному порядку: "
+                + mechanics.sortBySpecializationThenNameDescending());
+        System.out.println("Автомобілі за роком: " + vehicles.sortByYear());
+        System.out.println("Автомобілі: модель і рік за спаданням: "
+                + vehicles.sortByMakeModelThenYearDescending());
+
+        System.out.println("\n=== Сортування за identity ===");
+        System.out.println("ASC: " + mechanics.findAllSortedByIdentity(SortOrder.ASC));
+        System.out.println("DESC: " + mechanics.findAllSortedByIdentity(SortOrder.DESC));
+
+        System.out.println("\n=== TreeSet із власним компаратором ===");
+        TreeSet<Mechanic> bySpecialization = new TreeSet<>(
+                Comparator.comparing(Mechanic::specialization));
+        bySpecialization.add(new Mechanic("T-1", "Перший механік", Specialization.REPAIR));
+        bySpecialization.add(new Mechanic("T-2", "Другий механік", Specialization.REPAIR));
+        System.out.println("Додано два різні об'єкти однієї спеціалізації, розмір TreeSet: "
+                + bySpecialization.size());
+
+        System.out.println("\n=== Пошук механіків ===");
+        System.out.println("За частиною імені: " + mechanics.searchByName("енко"));
+        System.out.println("За діапазоном табельних номерів: "
+                + mechanics.searchByBadgeNumberRange("M-001", "M-003"));
+        System.out.println("За спеціалізацією та ім'ям: "
+                + mechanics.searchBySpecializationAndName(Specialization.REPAIR, "Іван"));
+        System.out.println("Перший механік-діагност: "
+                + mechanics.findFirstBySpecialization(Specialization.DIAGNOSTICS)
+                .map(Object::toString).orElse("Не знайдено"));
+
+        System.out.println("\n=== Пошук автомобілів ===");
+        System.out.println("За моделлю: " + vehicles.searchByModel("Toyota"));
+        System.out.println("За діапазоном років: " + vehicles.searchByYearRange(2020, 2024));
+        System.out.println("За роком і власником: " + vehicles.searchByYearAndOwner(2019, "Іван"));
+        System.out.println("Відсутня модель: "
+                + vehicles.findFirstByModel("Невідома модель").map(Object::toString).orElse("Автомобіль не знайдено"));
+
+        System.out.println("\n=== Групування й агрегація ===");
+        System.out.println("Механіки за спеціалізацією: " + mechanics.groupBySpecialization());
+        System.out.println("Кількість механіків за спеціалізацією: " + mechanics.countBySpecialization());
+        System.out.println("Автомобілі за роком: " + vehicles.groupByYear());
+        System.out.println("Кількість за моделями: " + vehicles.countByModel());
+        System.out.println("Статистика років: " + vehicles.yearStatistics());
+
+        VehicleRepository emptyRepository = new VehicleRepository();
+        System.out.println("Агрегація порожнього репозиторію: " + emptyRepository.yearStatistics());
+        System.out.println("Optional.empty(): "
+                + mechanics.findFirstBySpecialization(Specialization.MAINTENANCE));
+
+        System.out.println("\n=== Дробові значення ===");
+        Mechanic costMechanic = new Mechanic("C-1", "Майстер", Specialization.REPAIR);
+        Vehicle costVehicle = Vehicle.of("COST-VIN", "Demo", 2022, owner1);
+        var cheaperOrder = ServiceOrder.of(costVehicle, costMechanic,
+                java.time.LocalDate.now().minusDays(1), null, 1000.25, OrderStatus.OPEN);
+        var expensiveOrder = ServiceOrder.of(costVehicle, costMechanic,
+                java.time.LocalDate.now(), null, 1000.75, OrderStatus.OPEN);
+        System.out.println("Замовлення за вартістю: "
+                + Stream.of(expensiveOrder, cheaperOrder)
+                .sorted(Comparator.comparingDouble(ServiceOrder::getEstimatedCost)).toList());
+
+        System.out.println("\n=== Одноразовість стріму ===");
+        Stream<Mechanic> oneShot = mechanics.stream();
+        System.out.println("Перший прохід: " + oneShot.count());
         try {
-            List<Mechanic> fromCsv = MechanicCsvReader.read(csvPath);
-            GenericRepository<Mechanic> csvRepository =
-                    new GenericRepository<>(Mechanic.class, Mechanic::badgeNumber);
-            for (Mechanic item : fromCsv) {
-                try {
-                    csvRepository.add(item);
-                } catch (DuplicateIdentityException ex) {
-                    System.out.println("Дублікат із CSV пропущено: " + ex.getMessage());
-                }
-            }
-            System.out.println("У репозиторії після CSV: " + csvRepository.size());
-            System.out.println("Усі механіки: " + csvRepository.findAll());
-
-            Mechanic duplicate = fromCsv.get(0);
-            try {
-                csvRepository.add(duplicate);
-            } catch (DuplicateIdentityException ex) {
-                System.out.println("add: дублікат відхилено — " + ex.getMessage());
-            }
-            System.out.println("addIfAbsent для дубліката: " + csvRepository.addIfAbsent(duplicate));
-            System.out.println("Кількість після спроб дублювання: " + csvRepository.size());
-            System.out.println("Видалення наявного M-007: " + csvRepository.removeByIdentity("M-007"));
-            System.out.println("Видалення відсутнього M-999: " + csvRepository.removeByIdentity("M-999"));
-        } catch (IOException ex) {
-            logger.error("Unable to read mechanics CSV", ex);
-            System.out.println("Не вдалося прочитати CSV: " + ex.getMessage());
+            oneShot.forEach(System.out::println);
+        } catch (IllegalStateException ex) {
+            logger.warn("Повторне використання спожитого стріму перехоплено: {}", ex.toString());
+            System.out.println("Повторне використання стріму неможливе: " + ex.getClass().getSimpleName());
         }
 
-        System.out.println("\n=== Перевірка некоректної identity ===");
-        try {
-            mechanics.findByIdentity(" ");
-        } catch (IllegalArgumentException ex) {
-            System.out.println("Некоректний запит відхилено: " + ex.getMessage());
-        }
-
-        System.out.println("\n=== Обчислення з попередніх лабораторних ===");
-        System.out.println("Вік автомобіля: " + AutoserviceUtils.vehicleAgeYears(vehicle));
-System.out.println("Програму завершено.");
-
-demonstrateExceptionsAndLogging();
-}
-
-  private static void demonstrateExceptionsAndLogging() {
-        logger.info("Програму автосервісу запущено");
-
-        Path csvPath = Path.of("src/main/resources/data/mechanics.csv");
-        List<Mechanic> mechanics = List.of();
-
-        System.out.println("=== Читання механіків із CSV ===");
-        try {
-            mechanics = MechanicCsvReader.read(csvPath);
-            mechanics.forEach(System.out::println);
-            logger.info("Операцію читання механіків успішно завершено");
-        } catch (NoSuchFileException | AccessDeniedException ex) {
-            logger.error("Файл відсутній або недоступний: {}", csvPath, ex);
-            System.out.println("Не вдалося відкрити CSV-файл: " + ex.getMessage());
-        } catch (IOException | SecurityException ex) {
-            logger.error("Помилка під час читання CSV-файлу", ex);
-            System.out.println("Помилка читання файлу: " + ex.getMessage());
-        } finally {
-            logger.info("Завершено спробу читання CSV-файлу (finally)");
-        }
-
-        System.out.println("\n=== Демонстрація відсутнього файлу ===");
-        try {
-            MechanicCsvReader.read(Path.of("src/main/resources/data/missing-mechanics.csv"));
-        } catch (NoSuchFileException | AccessDeniedException ex) {
-            logger.warn("Продемонстровано обробку відсутнього або недоступного файлу: {}", ex.getMessage());
-            System.out.println("Файл відсутній або недоступний — помилку оброблено.");
-        } catch (IOException | SecurityException ex) {
-            logger.error("Інша помилка доступу до файлу", ex);
-        }
-
-        System.out.println("\n=== Демонстрація власного виключення ===");
-        try {
-            MechanicCsvReader.parseLine("M-404, ,REPAIR");
-        } catch (InvalidDataException ex) {
-            logger.warn("Перехоплено InvalidDataException: {}", ex.getMessage());
-            System.out.println("Некоректні дані: " + ex.getMessage());
-        }
-
-        System.out.println("\n=== Демонстрація стандартного виключення ===");
-        try {
-            Specialization.valueOf("PILOT");
-        } catch (IllegalArgumentException ex) {
-            logger.warn("Перехоплено стандартне виключення: {}", ex.getMessage());
-            System.out.println("Такої спеціалізації не існує.");
-        }
-
-        System.out.println("\n=== Порушення правила домену ===");
-        try {
-            new Mechanic(" ", "Некоректний механік", Specialization.REPAIR);
-        } catch (IllegalArgumentException ex) {
-            logger.warn("Перехоплено порушення правила домену: {}", ex.getMessage());
-            System.out.println("Помилка домену: " + ex.getMessage());
-        }
-
-        System.out.println("\n=== Обчислювані методи ===");
-        if (!mechanics.isEmpty()) {
-            Mechanic mechanic = mechanics.get(0);
-            CarOwner owner = new CarOwner("+380000000000", "Тестовий власник");
-            Vehicle vehicle = Vehicle.of("VIN-TEST-001", "Toyota Corolla", 2018, owner);
-            ServiceOrder order = ServiceOrder.of(vehicle, mechanic,
-                    LocalDate.now().minusDays(5), LocalDate.now().minusDays(2),
-                    4500.0, OrderStatus.COMPLETED);
-
-            System.out.println("Тривалість ремонту: " + AutoserviceUtils.workDays(order) + " днів");
-            System.out.println("Вік автомобіля: " + AutoserviceUtils.vehicleAgeYears(vehicle) + " років");
-        }
-
-        logger.info("Програму успішно завершено");
+        logger.info("Lab 5 demonstration completed");
+        System.out.println("\nЛабораторну роботу №5 продемонстровано.");
     }
 }

@@ -7,11 +7,14 @@ import ua.autoservice.exception.DuplicateIdentityException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
+/** Generic in-memory repository indexed by a domain identity. */
 public class GenericRepository<T> {
     private static final Logger logger = LoggerFactory.getLogger(GenericRepository.class);
 
@@ -48,21 +51,15 @@ public class GenericRepository<T> {
         return true;
     }
 
-    public void addAll(Collection<? extends T> items) {
-        if (items == null) {
-            logger.error("Cannot add a null collection to {}", type.getSimpleName());
+    public void addAll(Collection<? extends T> values) {
+        if (values == null) {
             throw new IllegalArgumentException("Items collection must not be null");
         }
-        for (T item : items) {
-            add(item);
-        }
+        values.forEach(this::add);
     }
 
     public boolean removeByIdentity(String identity) {
-        if (identity == null || identity.isBlank()) {
-            logger.error("Identity must not be null or blank for {}", type.getSimpleName());
-            throw new IllegalArgumentException("Identity must not be null or blank");
-        }
+        validateIdentity(identity);
         T removed = items.remove(identity);
         if (removed == null) {
             logger.warn("{} with identity {} was not found for removal", type.getSimpleName(), identity);
@@ -73,10 +70,7 @@ public class GenericRepository<T> {
     }
 
     public Optional<T> findByIdentity(String identity) {
-        if (identity == null || identity.isBlank()) {
-            logger.error("Identity must not be null or blank for {}", type.getSimpleName());
-            throw new IllegalArgumentException("Identity must not be null or blank");
-        }
+        validateIdentity(identity);
         T found = items.get(identity);
         if (found == null) {
             logger.warn("{} with identity {} was not found", type.getSimpleName(), identity);
@@ -86,22 +80,57 @@ public class GenericRepository<T> {
         return Optional.ofNullable(found);
     }
 
+    /** Returns an immutable defensive snapshot of repository values. */
     public List<T> findAll() {
         return Collections.unmodifiableList(new ArrayList<>(items.values()));
+    }
+
+    /** Returns a one-shot stream over current repository values without making a list copy. */
+    public Stream<T> stream() {
+        return items.values().stream();
+    }
+
+    public List<T> findAllSorted(Comparator<T> comparator) {
+        if (comparator == null) {
+            throw new IllegalArgumentException("Comparator must not be null");
+        }
+        List<T> result = stream().sorted(comparator).toList();
+        logger.info("Sorted {} by custom comparator; returned {} items", type.getSimpleName(), result.size());
+        return result;
+    }
+
+    public List<T> findAllSortedByIdentity(SortOrder order) {
+        if (order == null) {
+            throw new IllegalArgumentException("Sort order must not be null");
+        }
+        Comparator<String> comparator = Comparator.naturalOrder();
+        if (order == SortOrder.DESC) {
+            comparator = comparator.reversed();
+        }
+        List<T> result = items.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(comparator))
+                .map(Map.Entry::getValue)
+                .toList();
+        logger.info("Sorted {} by identity {}: {} items", type.getSimpleName(), order, result.size());
+        return result;
     }
 
     public int size() {
         return items.size();
     }
 
+    private void validateIdentity(String identity) {
+        if (identity == null || identity.isBlank()) {
+            throw new IllegalArgumentException("Identity must not be null or blank");
+        }
+    }
+
     private String identityOf(T item) {
         if (item == null) {
-            logger.error("Cannot store null in {}", type.getSimpleName());
             throw new IllegalArgumentException("Item must not be null");
         }
         String identity = extractor.identityOf(item);
         if (identity == null || identity.isBlank()) {
-            logger.error("Empty identity for {}", type.getSimpleName());
             throw new IllegalArgumentException("Identity must not be null or blank");
         }
         return identity;
