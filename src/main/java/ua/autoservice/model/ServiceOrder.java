@@ -1,6 +1,7 @@
-
 package ua.autoservice.model;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import ua.autoservice.util.AutoserviceUtils;
 import ua.common.BaseEntity;
 
@@ -8,6 +9,8 @@ import java.time.LocalDate;
 import java.util.Objects;
 
 public class ServiceOrder extends BaseEntity {
+    private static final Logger logger = LoggerFactory.getLogger(ServiceOrder.class);
+
     private final Vehicle vehicle;
     private final Mechanic mechanic;
     private final LocalDate startDate;
@@ -28,9 +31,9 @@ public class ServiceOrder extends BaseEntity {
         this.mechanic = AutoserviceUtils.requireNonNull(mechanic, "mechanic");
         this.startDate = AutoserviceUtils.requireNotFuture(startDate, "startDate");
         this.completionDate = validateCompletionDate(completionDate);
-        this.estimatedCost = AutoserviceUtils.requirePositive(
-                estimatedCost, "estimatedCost");
+        this.estimatedCost = AutoserviceUtils.requirePositive(estimatedCost, "estimatedCost");
         this.status = AutoserviceUtils.requireNonNull(status, "status");
+        logger.info("Створено замовлення на обслуговування");
     }
 
     public static ServiceOrder of(
@@ -41,20 +44,16 @@ public class ServiceOrder extends BaseEntity {
             double estimatedCost,
             OrderStatus status
     ) {
-        return new ServiceOrder(
-                vehicle, mechanic, startDate,
-                completionDate, estimatedCost, status
-        );
+        return new ServiceOrder(vehicle, mechanic, startDate, completionDate, estimatedCost, status);
     }
 
     private LocalDate validateCompletionDate(LocalDate date) {
         if (date == null) return null;
-
         if (date.isBefore(startDate)) {
+            logger.error("Порушено правило домену: completionDate раніше startDate");
             throw new IllegalArgumentException(
                     "completionDate must not be before startDate: " + startDate);
         }
-
         return date;
     }
 
@@ -70,8 +69,7 @@ public class ServiceOrder extends BaseEntity {
     }
 
     public final void setEstimatedCost(double estimatedCost) {
-        this.estimatedCost = AutoserviceUtils.requirePositive(
-                estimatedCost, "estimatedCost");
+        this.estimatedCost = AutoserviceUtils.requirePositive(estimatedCost, "estimatedCost");
     }
 
     public final void setStatus(OrderStatus status) {
@@ -92,7 +90,6 @@ public class ServiceOrder extends BaseEntity {
     public boolean equals(Object obj) {
         if (this == obj) return true;
         if (!(obj instanceof ServiceOrder other)) return false;
-
         return vehicle.equals(other.vehicle)
                 && mechanic.equals(other.mechanic)
                 && startDate.equals(other.startDate);

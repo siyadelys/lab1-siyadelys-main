@@ -13,10 +13,26 @@ application {
     mainClass = 'ua.autoservice.Main'
 }
 
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.slf4j:slf4j-api:2.0.17'
+    runtimeOnly 'ch.qos.logback:logback-classic:1.5.18'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
 tasks.withType(JavaExec).configureEach {
     defaultCharacterEncoding = 'UTF-8'
+}
+
+test {
+    useJUnitPlatform()
 }
