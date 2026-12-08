@@ -1,75 +1,142 @@
+
 package ua.autoservice;
 
 import ua.autoservice.model.CarOwner;
 import ua.autoservice.model.Mechanic;
+import ua.autoservice.model.OrderStatus;
+import ua.autoservice.model.Specialization;
 import ua.autoservice.model.ServiceOrder;
 import ua.autoservice.model.Vehicle;
 import ua.autoservice.util.AutoserviceUtils;
-import ua.common.BaseEntity;
 
 import java.time.LocalDate;
 
 public class Main {
+
     public static void main(String[] args) {
-        CarOwner owner = new CarOwner(" +380501112233 ", "  Олена Петренко  ");
-        Mechanic mechanic = new Mechanic("M-007", "Іван Коваль", "repair");
 
-        // Factory-method objects: Vehicle and ServiceOrder have private constructors.
-        Vehicle vehicle = Vehicle.of("VIN-ABC-123", "Toyota Corolla", 2018, owner);
-        ServiceOrder order = ServiceOrder.of(vehicle, mechanic,
-                LocalDate.now().minusDays(5), LocalDate.now().minusDays(2),
-                4500.0, "completed");
+        System.out.println("=== Створення record ===");
 
-        System.out.println("=== Створення об'єктів ===");
-        System.out.println(owner);
-        System.out.println(mechanic);
-        System.out.println(vehicle);
-        System.out.println(order);
+        CarOwner owner = new CarOwner(
+                "+380501112233", "Олена Петренко");
 
-        System.out.println("\n=== Нормалізація ===");
-        System.out.println("specialization: " + mechanic.getSpecialization());
-        System.out.println("name after trim: '" + owner.getName() + "'");
+        Mechanic mechanic = new Mechanic(
+                "M-007", "Іван Коваль", Specialization.REPAIR);
+
+        Vehicle vehicle = Vehicle.of(
+                "VIN-ABC-123", "Toyota Corolla", 2018, owner);
+
+        ServiceOrder order = ServiceOrder.of(
+                vehicle,
+                mechanic,
+                LocalDate.now().minusDays(5),
+                LocalDate.now().minusDays(2),
+                4500.0,
+                OrderStatus.COMPLETED
+        );
+
+        // Record components
+        System.out.println("Ім'я власника: " + owner.name());
+        System.out.println("Телефон: " + owner.phone());
+        System.out.println("VIN: " + vehicle.vinCode());
+        System.out.println("Модель: " + vehicle.makeModel());
+        System.out.println("Рік: " + vehicle.year());
+
+        System.out.println("\n=== Перебір enum ===");
+
+        for (Specialization specialization : Specialization.values()) {
+            System.out.println(
+                    specialization + " — "
+                            + specialization.getDisplayName());
+        }
+
+        System.out.println("\n=== valueOf ===");
+
+        try {
+            Specialization value =
+                    Specialization.valueOf("PILOT");
+            System.out.println(value);
+        } catch (IllegalArgumentException ex) {
+            System.out.println("Такої спеціалізації не існує.");
+        }
+
+        System.out.println("\n=== Switch expressions ===");
+
+        System.out.println(
+                "Спеціалізація: "
+                        + AutoserviceUtils.specializationDescription(
+                                mechanic.specialization()));
+
+        System.out.println(
+                "Доступна дія: "
+                        + AutoserviceUtils.availableAction(order.getStatus()));
 
         System.out.println("\n=== Обчислення ===");
-        System.out.println("workDays = " + AutoserviceUtils.workDays(order));
-        System.out.println("vehicleAgeYears = " + AutoserviceUtils.vehicleAgeYears(vehicle));
 
-        System.out.println("\n=== == та equals ===");
-        CarOwner ownerCopy = new CarOwner(" +380501112233 ", "Інша назва");
-        System.out.println("owner == ownerCopy: " + (owner == ownerCopy));
-        System.out.println("owner.equals(ownerCopy): " + owner.equals(ownerCopy));
+        System.out.println(
+                "Тривалість ремонту: "
+                        + AutoserviceUtils.workDays(order) + " днів");
 
-        System.out.println("\n=== Валідація: очікувані винятки ===");
+        System.out.println(
+                "Вік автомобіля: "
+                        + AutoserviceUtils.vehicleAgeYears(vehicle));
+
+        System.out.println("\n=== Валідація record ===");
+
         try {
-            new Mechanic("M-008", "Петро", "pilot");
+            new CarOwner(" ", "Некоректний власник");
         } catch (IllegalArgumentException ex) {
-            System.out.println("Невірна specialization: " + ex.getMessage());
+            System.out.println(
+                    "Помилка валідації: " + ex.getMessage());
         }
+
+        System.out.println("\n=== Перевірка некоректної вартості ===");
+
         try {
             order.setEstimatedCost(-10);
         } catch (IllegalArgumentException ex) {
-            System.out.println("Невірна estimatedCost: " + ex.getMessage());
+            System.out.println(
+                    "Помилка вартості: " + ex.getMessage());
         }
+
+        System.out.println("\n=== Перевірка дати ===");
+
         try {
-            order.setCompletionDate(order.getStartDate().minusDays(1));
+            order.setCompletionDate(
+                    order.getStartDate().minusDays(1));
         } catch (IllegalArgumentException ex) {
-            System.out.println("Невірна completionDate: " + ex.getMessage());
+            System.out.println(
+                    "Помилка дати: " + ex.getMessage());
         }
 
-        System.out.println("\n=== protected та package-private ===");
-        AccessProbe probe = new AccessProbe();
-        System.out.println("protected createdAt через підклас: " + probe.readCreatedAt());
-        System.out.println(PackagePrivateDemo.describe());
+        System.out.println("\n=== Equals та hashCode ===");
 
-        System.out.println("\n=== Сеттеры ===");
-        order.setStatus(" waiting_for_parts ");
-        order.setEstimatedCost(5200);
+        CarOwner ownerCopy = new CarOwner(
+                "+380501112233", "Олена Петренко");
+
+        System.out.println(
+                "Однакові об'єкти: " + owner.equals(ownerCopy));
+
+        System.out.println(
+                "Однаковий hashCode: "
+                        + (owner.hashCode() == ownerCopy.hashCode()));
+
+        System.out.println("\n=== Зміна статусу замовлення ===");
+
+        order.setStatus(OrderStatus.WAITING_FOR_PARTS);
+        order.setEstimatedCost(5200.0);
+
         System.out.println(order);
-    }
 
-    /** Subclass demonstrates legal access to protected BaseEntity.createdAt. */
-    private static class AccessProbe extends BaseEntity {
-        private AccessProbe() { super(); }
-        private java.time.LocalDateTime readCreatedAt() { return createdAt; }
+        System.out.println(
+                "Доступна дія: "
+                        + AutoserviceUtils.availableAction(order.getStatus()));
+
+        System.out.println("\n=== toString record ===");
+
+        System.out.println(owner.toString());
+        System.out.println(mechanic.toString());
+        System.out.println(vehicle.toString());
     }
 }
+
