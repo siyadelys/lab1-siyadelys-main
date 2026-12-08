@@ -91,9 +91,12 @@ public class Main {
 
         System.out.println("\n=== Обчислення з попередніх лабораторних ===");
         System.out.println("Вік автомобіля: " + AutoserviceUtils.vehicleAgeYears(vehicle));
-        System.out.println("Програму завершено.");
+System.out.println("Програму завершено.");
 
-    public static void main(String[] args) {
+demonstrateExceptionsAndLogging();
+}
+
+  private static void demonstrateExceptionsAndLogging() {
         logger.info("Програму автосервісу запущено");
 
         Path csvPath = Path.of("src/main/resources/data/mechanics.csv");
