@@ -1,55 +1,49 @@
-# Лабораторна робота №1 — варіант 13
+# Лабораторна робота №3 — варіант 13
 
-Основи Java та модифікатори доступу.
+## Виключення, робота з файлами та логування
 
-![build](https://github.com/Java-Fall2026/lab1-siyadelys/actions/workflows/build.yml/badge.svg)
+**Предметна область:** автосервіс (СТО).
 
-- Умова: https://github.com/Java-Univer-2025/Java-Univer-2025.github.io/blob/main/lab-01/README.md
-- Домени та поля: https://github.com/Java-Univer-2025/Java-Univer-2025.github.io/blob/main/lab-01/tasks_2025_domains.md
+### Реалізовано
+- власне checked-виключення `InvalidDataException`;
+- читання незалежних об'єктів `Mechanic` із CSV-файлу;
+- пропуск некоректного рядка з продовженням читання;
+- обробка відсутнього або недоступного файлу;
+- обробка порушень правил предметної області;
+- `try-catch-finally`, `try-with-resources` та multi-catch;
+- логування через SLF4J + Logback з рівнями INFO, WARN і ERROR;
+- автоматичні тести JUnit 5.
 
-## Структура
+### Формат CSV
+Файл: `src/main/resources/data/mechanics.csv`
 
+```csv
+badgeNumber,fullName,specialization
+M-007,Іван Коваль,REPAIR
+M-008,Олена Марченко,DIAGNOSTICS
 ```
-src/main/java/ua/common/BaseEntity.java   готовий клас, не змінюйте
-src/main/java/ua/<домен>/model/           ваші сутності
-src/main/java/ua/<домен>/util/            ValidationHelper, FormatHelper, <Домен>Utils
-src/main/java/ua/<домен>/Main.java        демонстраційний клас
-```
 
-`<домен>` — коротка назва вашої предметної області: `hotel`, `library`, `parking` тощо.
+Допустимі спеціалізації: `DIAGNOSTICS`, `REPAIR`, `MAINTENANCE`, `PAINTING`.
 
-## Як зібрати і запустити
+У демонстраційному CSV навмисно присутні три різновиди некоректних рядків: порожнє ім'я, невідома спеціалізація та зайве поле. Вони пропускаються, а читання продовжується.
 
-```
-./gradlew build
+### Запуск
+Потрібен JDK 21.
+
+```bash
+./gradlew clean test
 ./gradlew run
 ```
 
-У Windows замість `./gradlew` пишіть `gradlew.bat`.
+У Windows:
 
-Перед першим `run` впишіть свій клас у `build.gradle`:
-
-```groovy
-application {
-    mainClass = 'ua.hotel.Main'
-}
+```bat
+gradlew.bat clean test
+gradlew.bat run
 ```
 
-Після кожного пушу репозиторій збирається автоматично — стежте за бейджем угорі. Червоний бейдж = код не компілюється = робота не перевіряється.
+### Тестування
+Тести перевіряють створення коректного об'єкта, обробку некоректних CSV-рядків, підтримку лапок і ком у CSV, продовження читання після помилок, обчислення тривалості ремонту та віку автомобіля, а також відхилення некоректної вартості замовлення.
 
-## Чекліст здачі
-
-- [ ] усі сутності варіанта успадковують `BaseEntity` і викликають `super()`
-- [ ] поля `private`, сеттери тільки там, де в профілі стоїть ✎
-- [ ] два класи створюються через `of(...)`, конструктор у них `private`
-- [ ] валідація в конструкторах і сеттерах, повідомлення показує очікуване й отримане
-- [ ] `ValidationHelper` і `FormatHelper` — package-private, `<Домен>Utils` — public
-- [ ] два обчислювані методи з профілю
-- [ ] `equals`, `hashCode`, `toString` у кожній сутності
-- [ ] `Main` демонструє всі сценарії, зокрема невдалі
-- [ ] `AI.md` заповнено
-- [ ] бейдж зелений
-
-## Здача
-
-Код у цьому репозиторії + захист 5 хв. Без захисту робота не зарахована.
+### Частина про AI
+Опис використання AI наведено у файлі `AI.md`.

@@ -1,142 +1,90 @@
-
 package ua.autoservice;
 
-import ua.autoservice.model.CarOwner;
-import ua.autoservice.model.Mechanic;
-import ua.autoservice.model.OrderStatus;
-import ua.autoservice.model.Specialization;
-import ua.autoservice.model.ServiceOrder;
-import ua.autoservice.model.Vehicle;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import ua.autoservice.exception.InvalidDataException;
+import ua.autoservice.model.*;
+import ua.autoservice.repository.MechanicCsvReader;
 import ua.autoservice.util.AutoserviceUtils;
 
+import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.List;
 
 public class Main {
+    private static final Logger logger = LoggerFactory.getLogger(Main.class);
 
     public static void main(String[] args) {
+        logger.info("Програму автосервісу запущено");
 
-        System.out.println("=== Створення record ===");
+        Path csvPath = Path.of("src/main/resources/data/mechanics.csv");
+        List<Mechanic> mechanics = List.of();
 
-        CarOwner owner = new CarOwner(
-                "+380501112233", "Олена Петренко");
-
-        Mechanic mechanic = new Mechanic(
-                "M-007", "Іван Коваль", Specialization.REPAIR);
-
-        Vehicle vehicle = Vehicle.of(
-                "VIN-ABC-123", "Toyota Corolla", 2018, owner);
-
-        ServiceOrder order = ServiceOrder.of(
-                vehicle,
-                mechanic,
-                LocalDate.now().minusDays(5),
-                LocalDate.now().minusDays(2),
-                4500.0,
-                OrderStatus.COMPLETED
-        );
-
-        // Record components
-        System.out.println("Ім'я власника: " + owner.name());
-        System.out.println("Телефон: " + owner.phone());
-        System.out.println("VIN: " + vehicle.vinCode());
-        System.out.println("Модель: " + vehicle.makeModel());
-        System.out.println("Рік: " + vehicle.year());
-
-        System.out.println("\n=== Перебір enum ===");
-
-        for (Specialization specialization : Specialization.values()) {
-            System.out.println(
-                    specialization + " — "
-                            + specialization.getDisplayName());
+        System.out.println("=== Читання механіків із CSV ===");
+        try {
+            mechanics = MechanicCsvReader.read(csvPath);
+            mechanics.forEach(System.out::println);
+            logger.info("Операцію читання механіків успішно завершено");
+        } catch (NoSuchFileException | AccessDeniedException ex) {
+            logger.error("Файл відсутній або недоступний: {}", csvPath, ex);
+            System.out.println("Не вдалося відкрити CSV-файл: " + ex.getMessage());
+        } catch (IOException | SecurityException ex) {
+            logger.error("Помилка під час читання CSV-файлу", ex);
+            System.out.println("Помилка читання файлу: " + ex.getMessage());
+        } finally {
+            logger.info("Завершено спробу читання CSV-файлу (finally)");
         }
 
-        System.out.println("\n=== valueOf ===");
-
+        System.out.println("\n=== Демонстрація відсутнього файлу ===");
         try {
-            Specialization value =
-                    Specialization.valueOf("PILOT");
-            System.out.println(value);
+            MechanicCsvReader.read(Path.of("src/main/resources/data/missing-mechanics.csv"));
+        } catch (NoSuchFileException | AccessDeniedException ex) {
+            logger.warn("Продемонстровано обробку відсутнього або недоступного файлу: {}", ex.getMessage());
+            System.out.println("Файл відсутній або недоступний — помилку оброблено.");
+        } catch (IOException | SecurityException ex) {
+            logger.error("Інша помилка доступу до файлу", ex);
+        }
+
+        System.out.println("\n=== Демонстрація власного виключення ===");
+        try {
+            MechanicCsvReader.parseLine("M-404, ,REPAIR");
+        } catch (InvalidDataException ex) {
+            logger.warn("Перехоплено InvalidDataException: {}", ex.getMessage());
+            System.out.println("Некоректні дані: " + ex.getMessage());
+        }
+
+        System.out.println("\n=== Демонстрація стандартного виключення ===");
+        try {
+            Specialization.valueOf("PILOT");
         } catch (IllegalArgumentException ex) {
+            logger.warn("Перехоплено стандартне виключення: {}", ex.getMessage());
             System.out.println("Такої спеціалізації не існує.");
         }
 
-        System.out.println("\n=== Switch expressions ===");
-
-        System.out.println(
-                "Спеціалізація: "
-                        + AutoserviceUtils.specializationDescription(
-                                mechanic.specialization()));
-
-        System.out.println(
-                "Доступна дія: "
-                        + AutoserviceUtils.availableAction(order.getStatus()));
-
-        System.out.println("\n=== Обчислення ===");
-
-        System.out.println(
-                "Тривалість ремонту: "
-                        + AutoserviceUtils.workDays(order) + " днів");
-
-        System.out.println(
-                "Вік автомобіля: "
-                        + AutoserviceUtils.vehicleAgeYears(vehicle));
-
-        System.out.println("\n=== Валідація record ===");
-
+        System.out.println("\n=== Порушення правила домену ===");
         try {
-            new CarOwner(" ", "Некоректний власник");
+            new Mechanic(" ", "Некоректний механік", Specialization.REPAIR);
         } catch (IllegalArgumentException ex) {
-            System.out.println(
-                    "Помилка валідації: " + ex.getMessage());
+            logger.warn("Перехоплено порушення правила домену: {}", ex.getMessage());
+            System.out.println("Помилка домену: " + ex.getMessage());
         }
 
-        System.out.println("\n=== Перевірка некоректної вартості ===");
+        System.out.println("\n=== Обчислювані методи ===");
+        if (!mechanics.isEmpty()) {
+            Mechanic mechanic = mechanics.get(0);
+            CarOwner owner = new CarOwner("+380000000000", "Тестовий власник");
+            Vehicle vehicle = Vehicle.of("VIN-TEST-001", "Toyota Corolla", 2018, owner);
+            ServiceOrder order = ServiceOrder.of(vehicle, mechanic,
+                    LocalDate.now().minusDays(5), LocalDate.now().minusDays(2),
+                    4500.0, OrderStatus.COMPLETED);
 
-        try {
-            order.setEstimatedCost(-10);
-        } catch (IllegalArgumentException ex) {
-            System.out.println(
-                    "Помилка вартості: " + ex.getMessage());
+            System.out.println("Тривалість ремонту: " + AutoserviceUtils.workDays(order) + " днів");
+            System.out.println("Вік автомобіля: " + AutoserviceUtils.vehicleAgeYears(vehicle) + " років");
         }
 
-        System.out.println("\n=== Перевірка дати ===");
-
-        try {
-            order.setCompletionDate(
-                    order.getStartDate().minusDays(1));
-        } catch (IllegalArgumentException ex) {
-            System.out.println(
-                    "Помилка дати: " + ex.getMessage());
-        }
-
-        System.out.println("\n=== Equals та hashCode ===");
-
-        CarOwner ownerCopy = new CarOwner(
-                "+380501112233", "Олена Петренко");
-
-        System.out.println(
-                "Однакові об'єкти: " + owner.equals(ownerCopy));
-
-        System.out.println(
-                "Однаковий hashCode: "
-                        + (owner.hashCode() == ownerCopy.hashCode()));
-
-        System.out.println("\n=== Зміна статусу замовлення ===");
-
-        order.setStatus(OrderStatus.WAITING_FOR_PARTS);
-        order.setEstimatedCost(5200.0);
-
-        System.out.println(order);
-
-        System.out.println(
-                "Доступна дія: "
-                        + AutoserviceUtils.availableAction(order.getStatus()));
-
-        System.out.println("\n=== toString record ===");
-
-        System.out.println(owner.toString());
-        System.out.println(mechanic.toString());
-        System.out.println(vehicle.toString());
+        logger.info("Програму успішно завершено");
     }
 }
-
